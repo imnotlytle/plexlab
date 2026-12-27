@@ -114,6 +114,9 @@ services:
       - /volume1/Config/Plex:/config
       - /volume1/Media/Movies:/Movies
       - /volume1/Media/TV:/TV
-      - /volume1/Media/Audio/Regular:/Audio
+      # Audiobooks: `merged` (one m4b per book) is the complete library that Audiobookshelf and
+      # the downloaders use; `Regular` is the old multi-file originals, frozen and pending removal.
+      # Switched 2026-11-30 — Plex had been missing every book added since the merge.
+      - /volume1/Media/Audio/merged:/Audio
       - /volume1/DATA/Plex:/DATA
       - /volume1/transcode:/transcode

@@ -1558,3 +1558,77 @@ Radarr import lists can only filter on TMDb's rating, so:
   Soulm8te, The Last House, The Last Sunrise, The Runner, The Whisper Man, UNABOMBER) — via
   Radarr's 14-day recycle bin, so recoverable. First hourly run then judged the newly-widened
   candidate pool: +1 monitored, 4 more rejected before downloading anything.
+
+### Gambling block: DNS list + inbox cleanup (2026-11-02)
+Pat wants gambling ads/emails gone. What the NAS can and can't do:
+- **Done on the NAS:** HaGeZi Gambling list added to AdGuard (filter id 1700000006, 627k rules) with
+  new `scripts/add-adguard-filter.sh` (backup, seed list, DNS check, auto-rollback). Verified blocked:
+  draftkings, fanduel, kalshi, prizepicks, sportsbetting.ag, stake.us. Verified working: espn, nfl,
+  fanatics, youtube, netflix, plex.tv, abs.patplex.net. AdGuard 245 MiB after restart, 2.5 GB available.
+- **This blocks whole sites and apps on home Wi-Fi**, not just ads, including sportsbook logins.
+  It does nothing on cellular, and can't touch ads served by general ad networks, stitched into
+  streams, or YouTube recommendations (same servers as YouTube itself).
+- grandcasinomn.com isn't on the list; deliberately not added (a site block, not an ad block).
+- **Email isn't a NAS job.** Trashed 217 marketing threads via the Gmail connector, by sender. Account
+  records were left in place. The connector can't search Trash and can't unsubscribe or create filters.
+
+### qBittorrent down ~40h: AdGuard's VPN-bypass list blocked PIA (2026-11-13)
+- wireguard-pia restarted around 2026-11-11 and couldn't fetch `serverlist.piaservers.net`, because
+  HaGeZi DoH-VPN-Proxy Bypass (filter 1700000004) lists `||piaservers.net^`. The VPN never came up,
+  so qBittorrent sat in `Created`. The VPN only fetches that list at startup, which is why the
+  block didn't bite until a restart.
+- Fix: global allow rules `@@||piaservers.net^` and `@@||privateinternetaccess.com^`, then
+  recreated the stack. Healthy, exits via PIA (not WAN), port forward 41501 synced.
+- Watchdog bug: with qbit stuck, it restarted only qbit and logged "kill-switch ok" with an
+  EMPTY exit IP every 5 min, never touching the VPN. Now an empty exit IP falls through to the
+  tunnel check/reconnect.
+- Cloudflare's "upgrade cloudflared to 2026.10.2+" notice (eMudhra cert compromise): already on
+  2026.11.0 through nightly auto-update; tunnel and public sites verified up. No action needed.
+- Found `Dexter Resurrection S02E02 ... FLUX.iso` in downloads: an ISO 9660 disk image, not a
+  video. It's a fake release like the Silo .exe. It wasn't imported.
+
+### Auto-downloads tightened to RT critics >= 80 AND audience >= 80 (2026-11-13)
+- Pat dialed back new-release pulls. Radarr's RT data is too sparse to gate on (critics score for
+  3 of 36 auto-adds, audience never), so `radarr-rating-filter.py` now reads both scores from
+  rottentomatoes.com: it searches by title, matches release year within 1, and caches the slug
+  plus scores for 24h in `/volume1/docker/rating-filter/cache/rt.json`. IMDb gate removed.
+- Fewer than 20 critic reviews -> pending (no download, no permanent exclusion on an early score).
+  If RT is unreachable or its page format changes, nothing is deleted.
+- Already-downloaded auto-adds that fail are KEPT by default; `--purge-downloaded` removes them.
+  First run: 8 pass, 3 not-yet-downloaded removed (Clayface 77/94, Digger 52/77, Whalefall 75/81),
+  4 pending, 21 downloaded-but-failing kept pending Pat's call.
+
+### Plex audiobooks repointed to `Audio/merged` (2026-11-30)
+- Plex's Audiobooks library still mounted `Audio/Regular` (the frozen multi-file originals), so
+  every book added since the merge, e.g. Dungeon Crawler Carl 1-7 plus A Parade of Horribles, was
+  invisible in Plex. Mount changed to `/volume1/Media/Audio/merged:/Audio`. Same container path,
+  so the library section was untouched. Rescanned and trash emptied: 293 tracks = 182 m4b + 111
+  other audio files on disk. All 10 shared users have the Audiobooks library.
+- NordVPN (nordvpn.com, api.nordvpn.com, nordcdn.com) is blocked by HaGeZi DoH-VPN-Proxy Bypass
+  (filter 1700000004), the same list that broke PIA. Allowlist it if anyone in the house uses Nord.
+
+### Health check: SSD cache degraded since Sept (2026-12-27)
+- **md2 (the NVMe mirror under the lvmcache) is degraded.** nvme1 failed on 2026-09-19 ("exceeded
+  read_error threshold") and has since dropped off the PCIe bus entirely (not in `nvme list`).
+  nvme0 (Samsung 990 PRO 4TB, SMART PASSED, 4% used, 0 media errors, 11 unsafe shutdowns) also
+  failed out of md2 once, on 2026-07-01. Two SSD failures in one box points at the slot, thermals,
+  or power as much as the drives.
+- The cache is **writeback** with ~533 dirty blocks (~33 MB) living only on nvme0. If nvme0 fails
+  before those blocks are flushed, the 22 TB volume takes the hit. Proposed: switch to writethrough
+  (read cache only), then reseat or replace nvme1 under warranty.
+- Everything else is healthy: HDDs SMART PASSED with 0 reallocated, pending, or CRC errors at 43/47C;
+  RAID1 md1 [UU]; all services, public sites, and VPN kill-switch OK; the watchdog self-healed a
+  tunnel drop on 12-22. Swap use is zram (compressed RAM), not disk.
+- **2026-12-27: switched lvmcache writeback -> writethrough** (lvchange via a privileged alpine
+  container with lvm2, `activation{udev_sync=0 udev_rules=0}`). The dm table went to
+  `writethrough cleaner` immediately, but dm-cache then counted ~3.7M of 3.8M blocks dirty, not
+  the 366 lvs had shown, so it rewrites the whole 1.8 TB cache to the HDDs. That's safe, since
+  identical data is written over itself, but it runs ~8192 blocks/min (512 KB blocks, about
+  70-80 MB/s per disk), so ~7-8 hours of constant HDD writes. lvchange restores the smq policy
+  when the flush finishes. If it's interrupted, the table stays on `cleaner` (no read caching)
+  until the policy is set again. Check whether UGOS re-applies writeback after a reboot.
+- Finishing step handed to the NAS: container `cache-switch-watcher` runs
+  `scripts/finish-cache-writethrough.sh`. Every 10 minutes it logs the dirty count to
+  `_backups/cache-switch.log` (times in UTC). Once the count is 0 and lvchange is gone, it sets
+  writethrough + smq if the policy is still `cleaner`, then exits. Remove it afterwards:
+  `docker rm cache-switch-watcher`.

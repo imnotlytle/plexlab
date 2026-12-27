@@ -30,8 +30,14 @@ if [ "$STATE" != "running" ]; then
         docker stop qbittorrent >/dev/null 2>&1
         exit 1
     fi
-    echo "$(date '+%F %T') kill-switch ok (qbit exits via $VPNIP, wan is $WANIP)"
-    exit 0    # let it settle; the next run in 5 min syncs the port
+    # No exit IP means qbit has no tunnel at all, so restarting qbit can't fix it; fall through
+    # to the tunnel check. (2026-11-13: the VPN couldn't start and this loop logged "ok" with an
+    # empty IP every 5 min for ~40 hours while never touching the VPN.)
+    if [ -n "$VPNIP" ]; then
+        echo "$(date '+%F %T') kill-switch ok (qbit exits via $VPNIP, wan is $WANIP)"
+        exit 0    # let it settle; the next run in 5 min syncs the port
+    fi
+    echo "$(date '+%F %T') qbit has no egress after restart — checking the tunnel"
 fi
 
 # 1b. TUNNEL WATCHDOG (added 2026-10-12): qBittorrent running is not enough — the tunnel itself

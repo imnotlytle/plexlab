@@ -13,6 +13,7 @@ services:
       - /volume1/docker/scripts/radarr-rating-filter.py:/app/filter.py:ro
       - /volume1/Config/Radarr/config.xml:/config/radarr.xml:ro          # API key
       - /volume1/Config/overseerr/settings.json:/config/seerr-settings.json:ro
+      - /volume1/docker/rating-filter/cache:/cache    # RT slug + score cache (24h refresh)
     entrypoint: ["/bin/sh", "-c",
       "while true; do python /app/filter.py --apply 2>&1 | tail -15; sleep 3600; done"]
     mem_limit: 64m
