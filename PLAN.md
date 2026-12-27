@@ -1632,3 +1632,16 @@ Pat wants gambling ads/emails gone. What the NAS can and can't do:
   `_backups/cache-switch.log` (times in UTC). Once the count is 0 and lvchange is gone, it sets
   writethrough + smq if the policy is still `cleaner`, then exits. Remove it afterwards:
   `docker rm cache-switch-watcher`.
+
+### Fake Dexter releases: ISO deleted, `.iso` blocked, disguised exe quarantined (2026-12-27)
+- Deleted `Dexter Resurrection S02E02 ... FLUX.iso` (ISO 9660 disk image, never imported).
+- Found worse: `Dexter Resurrection S02E08 1080p WEB H264-CAKES` was a Windows **PE32+ executable with
+  no extension**, so the qBit `*.exe` filter couldn't match it. Moved to
+  `/volume1/docker/_backups/quarantine/` (chmod 000); deleted the same day at Pat's request.
+- Added `*.iso` to qBittorrent's excluded file names (alongside *.exe *.scr *.lnk ...), and the regex
+  `/\.(iso|exe)\b/i` to Sonarr release profile "Block fake-release markers".
+- Fake S02E09 (grabbed 2026-12-22, airs 2026-12-28): the qBit filter stripped its exe, leaving only
+  a readme. Removed from the queue and blocklisted. The real S02E08 (2160p ATV WEB-DL Atmos) is
+  downloading.
+- Known gap: an executable with no extension can't be caught by name filters; Sonarr simply finds
+  no video and never imports it. Risk is someone opening it from a Windows share of downloads.
