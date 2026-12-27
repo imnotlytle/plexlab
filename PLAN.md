@@ -1645,3 +1645,7 @@ Pat wants gambling ads/emails gone. What the NAS can and can't do:
   downloading.
 - Known gap: an executable with no extension can't be caught by name filters; Sonarr simply finds
   no video and never imports it. Risk is someone opening it from a Windows share of downloads.
+- 2026-12-27: at Pat's request, purged the 21 downloaded auto-adds that fail RT 80/80
+  (`--apply --purge-downloaded`). Same 21 titles as the first run. Files went to Radarr's recycle
+  bin (`/volume1/Media/.recycle`, ~64 GB, auto-purged after 14 days), and each got an import
+  exclusion so the lists won't re-add them.
